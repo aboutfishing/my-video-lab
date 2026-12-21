@@ -51,14 +51,14 @@
 
 | 상태         | 썸네일 영역                                                                                                                                                                                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ready`      | 썸네일 이미지. 마우스를 올리면 미리보기 mp4를 무음 반복 재생하고, 벗어나면 썸네일로 돌아간다. 마우스가 없는 기기(`hover: none`)에서는 미리보기를 재생하지 않는다. `thumbnail_path`가 null이면 회색 배경, `preview_path`가 null이면 미리보기를 재생하지 않는다 |
+| `ready`      | 썸네일 이미지. 마우스를 올리면 미리보기 mp4를 무음 반복 재생하고, 벗어나면 썸네일로 돌아간다. 마우스가 없는 기기(`hover: none`)에서는 미리보기를 재생하지 않는다. `thumbnail_url`이 null이면 회색 배경, `preview_url`이 null이면 미리보기를 재생하지 않는다 |
 | `processing` | 회색 배경에 "변환 중"                                                                                                                                                                                                                                         |
 | `uploading`  | 회색 배경에 "업로드 중"                                                                                                                                                                                                                                       |
 | `failed`     | 회색 배경에 "실패". 사유는 목록에 보이지 않고 재생 페이지에서 보인다                                                                                                                                                                                          |
 
 ## 3. 재생 (`/videos/[id]`)
 
-- `ready`: `playlist_path`의 `master.m3u8`을 재생한다. `playlist_path`가 null이면 `failed`와 같이 "재생할 수 없음"을 보여준다.
+- `ready`: `playlist_url`의 `master.m3u8`을 재생한다. `playlist_url`이 null이면 `failed`와 같이 "재생할 수 없음"을 보여준다.
   - Safari 등 HLS를 직접 재생하는 브라우저는 `<video src>`에 바로 넣는다.
   - 그 밖은 hls.js로 붙인다.
   - 썸네일을 `poster`로 쓴다. 세로(9:16) 영상이 많으므로 화면 높이에 맞추고 좌우 여백을 둔다.
@@ -84,7 +84,7 @@
 }
 ```
 
-- 주소 3개는 overview.md 3장 규칙으로 서버가 만든다. `ready`가 아니거나 경로가 null이면 null이다. `original_path`는 넣지 않는다 (overview.md 2.1).
+- 주소 3개는 `playlist_url`, `thumbnail_url`, `preview_url` 값을 그대로 넣는다 (overview.md 3장). `ready`가 아니거나 값이 null이면 null이다. `original_path`, `original_url`은 넣지 않는다 (overview.md 2.1).
 - 캐시하지 않는다 (`Cache-Control: no-store`).
 - 목록 페이지도 서버에서 그릴 때 같은 40분 판단을 한다.
 

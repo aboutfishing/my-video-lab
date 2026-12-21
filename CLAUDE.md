@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - DB: Supabase. 영상 목록과 변환 상태만 저장한다. 영상 파일은 Supabase에 두지 않는다.
 - 업로드와 변환은 이 저장소에서 구현하지 않고 기존 회사 시스템을 쓴다.
   - 업로드: `aboutfishing-api`(dev-api.aboutfishing.kr)의 `POST /upload-direct-session`, `POST /upload-direct-complete`. 브라우저가 GCS resumable 세션 URL로 직접 올린다.
-  - 변환: `aboutfishing-batch-jobs`의 `handler-trigger-transcode-video`와 `job-transcode-video`. `uploads/direct/`에 원본이 올라오면 자동으로 HLS, 썸네일, 미리보기를 만든다. 변환이 끝나면 잡이 이 앱의 `/api/transcode/callback`을 호출해 성공·실패를 알린다 (잡 쪽 수정 필요, `overview.md` 5장).
+  - 변환: `aboutfishing-batch-jobs`의 `handler-trigger-transcode-video`와 `job-transcode-video`. `uploads/direct/`에 원본이 올라오면 자동으로 HLS, 썸네일, 미리보기를 만든다. 변환이 끝나면 잡이 이 앱의 `/api/transcode/callback`을 호출해 성공·실패를 알린다 (`overview.md` 5장).
   - 브라우저는 10초 폴링으로 Supabase의 상태를 조회한다.
   - 두 저장소는 `~/Workspace/aboutfishing-api`, `~/Workspace/aboutfishing-batch-jobs`에 있다. 동작을 확인할 때는 그쪽 코드와 SPEC.md를 읽는다.
 

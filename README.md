@@ -45,12 +45,10 @@ GCS 업로드 이벤트 → 변환 잡             HLS, 썸네일, 미리보기 
 Vercel 프로젝트에 넣습니다. 모두 서버 전용입니다. 값과 설명은 [overview.md](docs/specs/overview.md) 6장을 보세요.
 
 - `AF_API_BASE_URL`, `AF_API_KEY`
-- `MEDIA_HOST`
 - `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (Vercel Marketplace의 Supabase 연동 시 자동)
-- `TRANSCODE_CALLBACK_SECRET`
 
 ## 남은 일
 
-- `job-transcode-video`에 변환 결과 callback 추가 ([overview.md](docs/specs/overview.md) 5장). 추가 전에는 모든 영상이 40분 뒤 실패로 표시됩니다.
+- Cloud Run Job의 `RESULT_CALLBACK_URL`에 Vercel의 `/api/transcode/callback` 전체 주소 설정 ([overview.md](docs/specs/overview.md) 5~6장). 설정하지 않으면 결과는 잡 로그에만 남습니다.
 - Next.js 서버가 dev-api를 대신 호출해도 브라우저 업로드가 되는지 확인 ([upload.md](docs/specs/upload.md) 6장)
 - `dev-image.aboutfishing.kr`이 HLS 재생에 필요한 CORS 헤더를 내주는지 확인
