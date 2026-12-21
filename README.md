@@ -3,7 +3,7 @@
 동영상을 웹에서 올리고, 변환이 끝나면 목록에서 골라 재생해 보는 **내부 테스트용** 서비스입니다.
 기존에 만든 대용량 직접 업로드(`aboutfishing-api`)와 동영상 변환(`aboutfishing-batch-jobs`)을 실제 화면에서 확인하는 것이 목적입니다.
 
-> 현재 구현 중입니다. 앱 골격과 변환 callback API까지 있고, 업로드·목록·재생 화면은 아직 없습니다.
+> 업로드, 목록, 재생 화면과 변환 callback API까지 구현했습니다. 실제 업로드부터 재생까지는 Vercel 배포 후 확인이 남았습니다.
 
 ## 기능
 
@@ -54,6 +54,7 @@ pnpm install
 pnpm dev
 pnpm test               # 단위 테스트
 pnpm test:integration   # 통합 테스트 (실제 dev Supabase 사용)
+pnpm test:e2e           # Playwright E2E (dev 서버와 dev Supabase의 테스트 행 a6b63599-… 필요)
 ```
 
 통합 테스트는 dev Supabase에 테스트 행을 만들고 지우므로 `.env.local`(`SUPABASE_URL`, `SUPABASE_SECRET_KEY`)이 필요합니다. 두 값이 없으면 건너뜁니다. dev-api는 가짜로 대체해 실제로 호출하지 않습니다.

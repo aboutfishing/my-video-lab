@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { completeWithRetry } from "@/lib/upload/complete-flow";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@/lib/upload/rules";
 import { formatBytes } from "@/lib/upload/format";
 import { runResumableUpload } from "@/lib/upload/resumable";
+import { isUuid } from "@/lib/uuid";
 import { putChunk, queryStatus, readVideoDuration } from "@/lib/upload/browser";
 
 type Picked = { file: File; durationSec: number | null };
@@ -30,6 +31,19 @@ type Phase =
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+// signal이 abort되면 기다리지 않고 바로 끝낸다
+const sleepUnless = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done);
+  });
+
 export function UploadForm() {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -42,6 +56,16 @@ export function UploadForm() {
   const sessionRef = useRef<Session | null>(null);
   const pickTokenRef = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  // 화면을 떠나면 abort. 진행 중인 XHR과 재시도 루프를 멈추고, 이후 setState와 이동을 하지 않는다.
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  const gone = () => abortRef.current?.signal.aborted ?? true;
 
   const total = picked?.file.size ?? 0;
   const busy =
@@ -51,6 +75,10 @@ export function UploadForm() {
     phase.kind === "completing" ||
     phase.kind === "done";
   const titleTooLong = charLength(title.trim()) > MAX_TITLE_LENGTH;
+
+  function clearInput() {
+    if (inputRef.current) inputRef.current.value = "";
+  }
 
   async function onPick(file: File | undefined) {
     const token = ++pickTokenRef.current;
@@ -68,17 +96,19 @@ export function UploadForm() {
     if (basicsError) {
       setMessage(basicsError);
       setPhase({ kind: "idle" });
+      clearInput(); // 같은 파일을 다시 골라도 onChange가 오게
       return;
     }
 
     setPhase({ kind: "checking" });
     const durationSec = await readVideoDuration(file);
-    if (token !== pickTokenRef.current) return; // 그사이 다른 파일을 골랐다
+    if (token !== pickTokenRef.current || gone()) return; // 그사이 다른 파일을 골랐거나 화면을 떠났다
 
     const durationError = checkDuration(durationSec);
     if (durationError) {
       setMessage(durationError);
       setPhase({ kind: "idle" });
+      clearInput();
       return;
     }
     setPicked({ file, durationSec });
@@ -89,6 +119,7 @@ export function UploadForm() {
     const { file, durationSec } = current;
     const contentType = contentTypeFor(file.name, file.type);
     let res: Response;
+    let data: unknown;
     try {
       res = await fetch("/api/uploads/session", {
         method: "POST",
@@ -101,10 +132,13 @@ export function UploadForm() {
           ...(title.trim() ? { title } : {}),
         }),
       });
+      if (res.ok) data = await res.json();
     } catch {
+      if (gone()) return null;
       setMessage("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       return null;
     }
+    if (gone()) return null;
     if (!res.ok) {
       setMessage(
         res.status === 400
@@ -113,8 +147,12 @@ export function UploadForm() {
       );
       return null;
     }
-    const data = (await res.json()) as { id: string; uploadUrl: string };
-    return { id: data.id, uploadUrl: data.uploadUrl, contentType };
+    const body = data as { id?: unknown; uploadUrl?: unknown } | null;
+    if (!body || !isUuid(body.id) || typeof body.uploadUrl !== "string") {
+      setMessage("잠시 후 다시 시도해 주세요.");
+      return null;
+    }
+    return { id: body.id, uploadUrl: body.uploadUrl, contentType };
   }
 
   async function runComplete(session: Session) {
@@ -128,6 +166,7 @@ export function UploadForm() {
       return res.status;
     }, sleep);
 
+    if (gone()) return; // 화면을 떠났다. 서버에는 이미 요청했으니 화면만 건드리지 않는다
     if (outcome === "ok") {
       setPhase({ kind: "done" });
       router.push(`/videos/${session.id}`);
@@ -155,27 +194,47 @@ export function UploadForm() {
     setRetry(null);
     setUploaded(0);
     setPhase({ kind: "idle" });
-    if (inputRef.current) inputRef.current.value = "";
+    clearInput();
   }
 
   async function runUpload(session: Session, current: Picked, resume: boolean) {
     const { file } = current;
+    const signal = abortRef.current?.signal;
+    if (!signal || signal.aborted) return;
     setPhase({ kind: "uploading" });
     const outcome = await runResumableUpload(
       file.size,
       {
         putChunk: (chunk, onBytes) =>
-          putChunk(file, session.uploadUrl, session.contentType, chunk, file.size, onBytes),
-        queryStatus: () => queryStatus(session.uploadUrl, file.size),
-        sleep,
-        onProgress: setUploaded,
+          putChunk(
+            file,
+            session.uploadUrl,
+            session.contentType,
+            chunk,
+            file.size,
+            onBytes,
+            signal,
+          ),
+        queryStatus: () => queryStatus(session.uploadUrl, file.size, signal),
+        sleep: (ms) => sleepUnless(ms, signal),
+        onProgress: (n) => {
+          if (!signal.aborted) setUploaded(n);
+        },
       },
-      { resume },
+      { resume, signal },
     );
     if (!outcome.ok) {
-      setMessage(`${outcome.message} "이어서 올리기"로 다시 시도할 수 있습니다.`);
-      setRetry("upload");
+      if (outcome.aborted || gone()) return; // 화면을 떠나 멈춘 것. 보여줄 것이 없다
       setPhase({ kind: "ready" });
+      if (outcome.resumable) {
+        setMessage(`${outcome.message} "이어서 올리기"로 다시 시도할 수 있습니다.`);
+        setRetry("upload");
+      } else {
+        // 세션을 이어갈 수 없다. 다음 제출은 새 세션으로 처음부터 올린다
+        sessionRef.current = null;
+        setUploaded(0);
+        setMessage("업로드 세션을 이어갈 수 없습니다. 다시 올려 주세요.");
+      }
       return;
     }
     await runComplete(session);
@@ -199,6 +258,7 @@ export function UploadForm() {
 
     setPhase({ kind: "creating" });
     const session = await createSession(picked);
+    if (gone()) return;
     if (!session) {
       setPhase({ kind: "ready" });
       return;

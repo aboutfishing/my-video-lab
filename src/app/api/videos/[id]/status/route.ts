@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/player/format";
+import { isUuid } from "@/lib/uuid";
 import { getVideo } from "@/lib/player/queries";
 import { toStatusResponse } from "@/lib/player/status";
 

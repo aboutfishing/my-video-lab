@@ -15,7 +15,6 @@ import {
   extractVideoId,
   getExtension,
   isAllowedExtension,
-  isUuid,
   isValidFileSize,
   normalizeDuration,
   resolveTitle,
@@ -111,12 +110,6 @@ describe("objectPath", () => {
     expect(extractVideoId("uploads/direct/2026/12/16/abc.mp4")).toBeNull();
     expect(extractVideoId(`uploads/direct/${ID}`)).toBeNull();
     expect(extractVideoId("")).toBeNull();
-  });
-
-  it("isUuid", () => {
-    expect(isUuid(ID)).toBe(true);
-    expect(isUuid("x")).toBe(false);
-    expect(isUuid(1)).toBe(false);
   });
 });
 
@@ -285,20 +278,50 @@ describe("조각 업로드 루프", () => {
   it("상태 확인이 3번 모두 실패하면 1, 2, 4초 대기 후 실패", async () => {
     const t = makeDeps([NET], [NET, res(502), NET]);
     const out = await runResumableUpload(10, t.deps);
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({ ok: false, resumable: true });
     expect(t.sleeps).toEqual([1000, 2000, 4000]);
   });
 
   it("상태 확인이 그 밖의 4xx면 바로 실패", async () => {
     const t = makeDeps([NET], [res(404)]);
     const out = await runResumableUpload(10, t.deps);
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({ ok: false, resumable: false });
     expect(t.sleeps).toEqual([1000]);
   });
 
   it("조각 PUT이 4xx면 실패", async () => {
     const t = makeDeps([res(400)], []);
-    expect((await runResumableUpload(10, t.deps)).ok).toBe(false);
+    expect(await runResumableUpload(10, t.deps)).toMatchObject({
+      ok: false,
+      resumable: false,
+    });
+  });
+
+  it("resume의 첫 상태 확인이 4xx면 이어 올릴 수 없다", async () => {
+    const t = makeDeps([], [res(410)]);
+    const out = await runResumableUpload(10, t.deps, { resume: true });
+    expect(out).toMatchObject({ ok: false, resumable: false });
+  });
+
+  it("조각 뒤 5xx가 계속되면 이어 올릴 수 있다", async () => {
+    const t = makeDeps([res(503)], [res(503), res(503), res(503)]);
+    const out = await runResumableUpload(10, t.deps);
+    expect(out).toMatchObject({ ok: false, resumable: true });
+  });
+
+  it("signal이 abort되면 다음 요청 없이 aborted로 끝난다", async () => {
+    const ctrl = new AbortController();
+    const t = makeDeps([NET], []);
+    const deps: UploadDeps = {
+      ...t.deps,
+      sleep: async (ms) => {
+        await t.deps.sleep(ms);
+        ctrl.abort(); // 대기 중 화면을 떠났다
+      },
+    };
+    const out = await runResumableUpload(10, deps, { signal: ctrl.signal });
+    expect(out).toEqual({ ok: false, aborted: true });
+    expect(t.sent).toHaveLength(1);
   });
 
   it("조각 성공 뒤에는 재시도 횟수가 다시 3번", async () => {
@@ -314,7 +337,7 @@ describe("조각 업로드 루프", () => {
   it("308이 앞으로 가지 않으면 무한 반복하지 않고 실패", async () => {
     const t = makeDeps([res(308), res(308), res(308), res(308)], []);
     const out = await runResumableUpload(10, t.deps);
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({ ok: false, resumable: false });
   });
 
   it("resume이면 시작할 때 받은 범위부터 확인한다", async () => {

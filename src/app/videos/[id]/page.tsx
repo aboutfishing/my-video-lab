@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { VideoDetail } from "@/components/player/VideoDetail";
-import { isUuid } from "@/lib/player/format";
+import { isUuid } from "@/lib/uuid";
 import { getVideo } from "@/lib/player/queries";
 
 // 캐시하지 않고 요청마다 새로 그린다

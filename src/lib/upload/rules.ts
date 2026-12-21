@@ -93,10 +93,3 @@ export function extractVideoId(objectPath: string): string | null {
   const match = OBJECT_PATH_UUID.exec(objectPath);
   return match ? match[1].toLowerCase() : null;
 }
-
-const UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isUuid(value: unknown): value is string {
-  return typeof value === "string" && UUID.test(value);
-}

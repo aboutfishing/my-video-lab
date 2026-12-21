@@ -18,8 +18,11 @@ export function HlsPlayer({
     if (!video) return;
 
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      const onError = () => setError("재생 중 오류가 발생했습니다");
+      video.addEventListener("error", onError);
       video.src = playlistUrl;
       return () => {
+        video.removeEventListener("error", onError);
         video.removeAttribute("src");
         video.load();
       };

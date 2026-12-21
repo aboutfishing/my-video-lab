@@ -1,6 +1,6 @@
 import { afFetch } from "@/lib/af-api";
 import { getSupabase } from "@/lib/supabase";
-import { isUuid } from "@/lib/upload/rules";
+import { isUuid } from "@/lib/uuid";
 import type { VideoRow, VideoStatus } from "@/lib/videos";
 
 export const dynamic = "force-dynamic";

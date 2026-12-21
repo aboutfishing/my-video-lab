@@ -7,7 +7,19 @@ export function isPending(status: VideoStatus): boolean {
   return status === "processing" || status === "uploading";
 }
 
-// 목록: processing이나 uploading 카드가 하나라도 있으면 폴링한다
-export function needsListPolling(videos: Pick<PublicVideo, "status">[]): boolean {
-  return videos.some((v) => isPending(v.status));
+export const UPLOADING_POLL_WINDOW_MS = 60 * 60 * 1000; // 1시간
+
+// 목록 (player.md 2.2): processing 카드, 또는 만든 지 1시간 이내인 uploading 카드가 있으면 폴링한다.
+// 1시간이 지난 uploading은 멈춘 행으로 보고 뺀다 (경계는 1시간 이내면 폴링, 초과면 제외).
+export function needsListPolling(
+  videos: Pick<PublicVideo, "status" | "createdAt">[],
+  now: Date,
+): boolean {
+  return videos.some((v) => {
+    if (v.status === "processing") return true;
+    if (v.status !== "uploading") return false;
+    const created = Date.parse(v.createdAt);
+    if (Number.isNaN(created)) return false;
+    return now.getTime() - created <= UPLOADING_POLL_WINDOW_MS;
+  });
 }

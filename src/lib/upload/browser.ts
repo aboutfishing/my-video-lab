@@ -53,17 +53,25 @@ export function putChunk(
   chunk: ChunkRange,
   total: number,
   onBytes: (sentInChunk: number) => void,
+  signal?: AbortSignal,
 ): Promise<TransportResult> {
   return new Promise((resolve) => {
+    if (signal?.aborted) return resolve({ kind: "network" });
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", uploadUrl);
     xhr.setRequestHeader("Content-Type", contentType);
     xhr.setRequestHeader("Content-Range", contentRangeHeader(chunk, total));
     xhr.upload.onprogress = (e) => onBytes(e.loaded);
-    xhr.onload = () => resolve(xhrResult(xhr));
-    xhr.onerror = () => resolve({ kind: "network" });
-    xhr.ontimeout = () => resolve({ kind: "network" });
-    xhr.onabort = () => resolve({ kind: "network" });
+    const finish = (result: TransportResult) => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve(result);
+    };
+    const onAbort = () => xhr.abort();
+    signal?.addEventListener("abort", onAbort);
+    xhr.onload = () => finish(xhrResult(xhr));
+    xhr.onerror = () => finish({ kind: "network" });
+    xhr.ontimeout = () => finish({ kind: "network" });
+    xhr.onabort = () => finish({ kind: "network" });
     xhr.send(file.slice(chunk.start, chunk.end + 1));
   });
 }
@@ -72,15 +80,23 @@ export function putChunk(
 export function queryStatus(
   uploadUrl: string,
   total: number,
+  signal?: AbortSignal,
 ): Promise<TransportResult> {
   return new Promise((resolve) => {
+    if (signal?.aborted) return resolve({ kind: "network" });
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", uploadUrl);
     xhr.setRequestHeader("Content-Range", statusCheckRangeHeader(total));
-    xhr.onload = () => resolve(xhrResult(xhr));
-    xhr.onerror = () => resolve({ kind: "network" });
-    xhr.ontimeout = () => resolve({ kind: "network" });
-    xhr.onabort = () => resolve({ kind: "network" });
+    const finish = (result: TransportResult) => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve(result);
+    };
+    const onAbort = () => xhr.abort();
+    signal?.addEventListener("abort", onAbort);
+    xhr.onload = () => finish(xhrResult(xhr));
+    xhr.onerror = () => finish({ kind: "network" });
+    xhr.ontimeout = () => finish({ kind: "network" });
+    xhr.onabort = () => finish({ kind: "network" });
     xhr.send();
   });
 }

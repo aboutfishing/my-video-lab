@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatDuration,
-  formatRelativeTime,
-  isUuid,
-} from "@/lib/player/format";
+import { formatDuration, formatRelativeTime } from "@/lib/player/format";
 import { isPending, needsListPolling } from "@/lib/player/polling";
 import { toStatusResponse } from "@/lib/player/status";
 import type { PublicVideo } from "@/lib/videos";
@@ -68,16 +64,6 @@ describe("formatRelativeTime", () => {
   });
 });
 
-describe("isUuid", () => {
-  it("uuid 형식만 통과", () => {
-    expect(isUuid("66a3250e-7a59-41ce-93ea-f4609948dfaf")).toBe(true);
-    expect(isUuid("66A3250E-7A59-41CE-93EA-F4609948DFAF")).toBe(true);
-    expect(isUuid("abc")).toBe(false);
-    expect(isUuid("66a3250e-7a59-41ce-93ea-f4609948dfaf'")).toBe(false);
-    expect(isUuid("")).toBe(false);
-  });
-});
-
 describe("polling", () => {
   it("processing, uploading만 대기 상태", () => {
     expect(isPending("processing")).toBe(true);
@@ -85,11 +71,44 @@ describe("polling", () => {
     expect(isPending("ready")).toBe(false);
     expect(isPending("failed")).toBe(false);
   });
-  it("목록은 대기 카드가 하나라도 있으면 폴링", () => {
-    expect(needsListPolling([])).toBe(false);
-    expect(needsListPolling([{ status: "ready" }, { status: "failed" }])).toBe(false);
-    expect(needsListPolling([{ status: "ready" }, { status: "uploading" }])).toBe(true);
-    expect(needsListPolling([{ status: "processing" }])).toBe(true);
+  describe("목록 폴링", () => {
+    const now = new Date("2026-12-21T12:00:00Z");
+    const ago = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();
+
+    it("카드가 없거나 ready, failed뿐이면 폴링하지 않는다", () => {
+      expect(needsListPolling([], now)).toBe(false);
+      expect(
+        needsListPolling(
+          [
+            { status: "ready", createdAt: ago(1) },
+            { status: "failed", createdAt: ago(1) },
+          ],
+          now,
+        ),
+      ).toBe(false);
+    });
+    it("processing은 오래됐어도 폴링한다", () => {
+      expect(needsListPolling([{ status: "processing", createdAt: ago(600) }], now)).toBe(true);
+    });
+    it("uploading은 1시간 이내만 폴링한다", () => {
+      expect(needsListPolling([{ status: "uploading", createdAt: ago(59) }], now)).toBe(true);
+      expect(needsListPolling([{ status: "uploading", createdAt: ago(60) }], now)).toBe(true);
+      expect(needsListPolling([{ status: "uploading", createdAt: ago(61) }], now)).toBe(false);
+    });
+    it("오래된 uploading이 있어도 다른 pending이 있으면 폴링한다", () => {
+      expect(
+        needsListPolling(
+          [
+            { status: "uploading", createdAt: ago(61) },
+            { status: "processing", createdAt: ago(5) },
+          ],
+          now,
+        ),
+      ).toBe(true);
+    });
+    it("날짜를 읽지 못한 uploading은 제외한다", () => {
+      expect(needsListPolling([{ status: "uploading", createdAt: "x" }], now)).toBe(false);
+    });
   });
 });
 

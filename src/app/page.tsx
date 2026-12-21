@@ -15,7 +15,7 @@ export default async function Home() {
 
   return (
     <main className="mx-auto w-full max-w-7xl p-4 sm:p-6">
-      <AutoRefresh active={needsListPolling(videos)} />
+      <AutoRefresh active={needsListPolling(videos, new Date())} />
       <header className="mb-6 flex items-center justify-between">
         <h1 className="text-xl font-bold">동영상 목록</h1>
         <Link href="/upload" className={uploadButton}>

@@ -20,7 +20,13 @@ export type UploadDeps = {
   onProgress(uploaded: number): void;
 };
 
-export type UploadOutcome = { ok: true } | { ok: false; message: string };
+// 실패: resumable이 true면 같은 세션으로 이어 올릴 수 있다 (네트워크 오류, 5xx 재시도 소진).
+// false면 세션을 버리고 처음부터 다시 올려야 한다 (그 밖의 4xx, 위치가 앞으로 가지 않음).
+// aborted는 signal로 중단된 경우로, 사용자에게 보여줄 내용이 없다.
+export type UploadOutcome =
+  | { ok: true }
+  | { ok: false; aborted: true }
+  | { ok: false; aborted?: false; message: string; resumable: boolean };
 
 const MAX_RETRIES = RETRY_DELAYS_MS.length;
 
@@ -28,27 +34,37 @@ const MAX_RETRIES = RETRY_DELAYS_MS.length;
 export async function runResumableUpload(
   total: number,
   deps: UploadDeps,
-  options: { resume?: boolean } = {},
+  options: { resume?: boolean; signal?: AbortSignal } = {},
 ): Promise<UploadOutcome> {
+  const { signal } = options;
+  const aborted = (): UploadOutcome => ({ ok: false, aborted: true });
   let retries = 0; // 연속 실패 중 쓴 상태 확인 횟수. 조각이 성공하면 0으로
   let stalls = 0; // 308인데 위치가 앞으로 가지 못한 횟수
   let offset = 0;
 
   type Next = ReturnType<typeof classifyResponse>;
-  let step: Next = options.resume
-    ? classifyResponse(await deps.queryStatus())
-    : { kind: "resume", offset: 0 };
+  let step: Next = { kind: "resume", offset: 0 };
+  if (options.resume) {
+    step = classifyResponse(await deps.queryStatus());
+    if (signal?.aborted) return aborted();
+  }
 
   for (;;) {
     if (step.kind === "retry") {
       // 1초, 2초, 4초 간격으로 최대 3번 상태 확인
       for (;;) {
         if (retries >= MAX_RETRIES) {
-          return { ok: false, message: "네트워크 오류가 계속되어 업로드에 실패했습니다." };
+          return {
+            ok: false,
+            message: "네트워크 오류가 계속되어 업로드에 실패했습니다.",
+            resumable: true,
+          };
         }
         await deps.sleep(RETRY_DELAYS_MS[retries]);
+        if (signal?.aborted) return aborted();
         retries += 1;
         step = classifyResponse(await deps.queryStatus());
+        if (signal?.aborted) return aborted();
         if (step.kind !== "retry") break;
       }
     }
@@ -58,7 +74,11 @@ export async function runResumableUpload(
       return { ok: true };
     }
     if (step.kind === "fatal") {
-      return { ok: false, message: `업로드할 수 없습니다 (응답 ${step.status}).` };
+      return {
+        ok: false,
+        message: `업로드할 수 없습니다 (응답 ${step.status}).`,
+        resumable: false,
+      };
     }
     if (step.kind !== "resume") continue;
 
@@ -74,13 +94,18 @@ export async function runResumableUpload(
     const result = await deps.putChunk(chunk, (sent) =>
       deps.onProgress(Math.min(chunk.start + sent, total)),
     );
+    if (signal?.aborted) return aborted();
     step = classifyResponse(result);
     if (step.kind === "done" || step.kind === "resume") retries = 0;
     if (step.kind === "resume") {
       // 조각을 보냈는데 308의 위치가 앞으로 가지 않으면 같은 조각을 무한히 다시 올리게 된다
       stalls = step.offset <= chunk.start ? stalls + 1 : 0;
       if (stalls > MAX_RETRIES) {
-        return { ok: false, message: "업로드가 진행되지 않아 실패했습니다." };
+        return {
+          ok: false,
+          message: "업로드가 진행되지 않아 실패했습니다.",
+          resumable: false,
+        };
       }
     }
   }
