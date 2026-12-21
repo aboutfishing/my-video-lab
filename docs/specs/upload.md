@@ -34,8 +34,8 @@
 - `fileSize`(1 GB 이하)는 따로 검사하지 않는다. dev-api가 같은 기준으로 검사해 400을 돌려주고, 그 400을 그대로 전달한다.
 - 동작:
   1. dev-api `POST /upload-direct-session`에 `{ fileName, contentType, fileSize }`를 보낸다. 헤더: `X-AF-API-KEY`, `Content-Type: application/json`, `Origin: {브라우저 요청의 Origin}`.
-  2. 응답의 `objectPath`에서 UUID를 꺼내 `videos` 행을 `uploading`으로 만든다.
-- 응답: `{ id, uploadUrl }`. `objectPath`는 `original_path`로 저장만 하고 브라우저에 돌려주지 않는다 (overview.md 2.1). `uploadUrl`에 객체 이름이 들어 있을 수 있지만, 올린 본인에게만 가는 값이라 그대로 둔다.
+  2. 응답의 `objectPath`에서 UUID를 꺼내 `videos` 행을 `uploading`으로 만든다. `objectPath`는 `original_path`에, `url`(원본 https 전체 주소)은 `original_url`에 그대로 저장한다.
+- 응답: `{ id, uploadUrl }`. `objectPath`와 `url`은 브라우저에 돌려주지 않는다 (overview.md 2.1). `uploadUrl`에 객체 이름이 들어 있을 수 있지만, 올린 본인에게만 가는 값이라 그대로 둔다.
 - dev-api가 400이면 400, 그 밖의 오류는 502로 돌려준다.
 
 ### `POST /api/uploads/complete`
