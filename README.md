@@ -54,7 +54,7 @@ pnpm install
 pnpm dev
 pnpm test               # 단위 테스트
 pnpm test:integration   # 통합 테스트 (실제 dev Supabase 사용)
-pnpm test:e2e           # Playwright E2E (dev 서버와 dev Supabase의 테스트 행 a6b63599-… 필요)
+pnpm test:e2e           # Playwright E2E (dev 서버와 dev Supabase의 테스트 행 a6b63599-… 필요. 실행 전에 테스트 행의 생성 시각을 지금으로 갱신)
 ```
 
 통합 테스트는 dev Supabase에 테스트 행을 만들고 지우므로 `.env.local`(`SUPABASE_URL`, `SUPABASE_SECRET_KEY`)이 필요합니다. 두 값이 없으면 건너뜁니다. dev-api는 가짜로 대체해 실제로 호출하지 않습니다.

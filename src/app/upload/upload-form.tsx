@@ -56,7 +56,9 @@ export function UploadForm() {
   const sessionRef = useRef<Session | null>(null);
   const pickTokenRef = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  // 화면을 떠나면 abort. 진행 중인 XHR과 재시도 루프를 멈추고, 이후 setState와 이동을 하지 않는다.
+  // 화면을 떠나면 abort. 조각 업로드(진행 중인 XHR과 재시도 루프)는 멈춘다.
+  // complete 요청과 409 재시도는 끝까지 보내되(멈추면 업로드는 끝났는데 행이 uploading에 남을 수 있다),
+  // 그 결과로 setState와 이동을 하지 않는다.
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -166,7 +168,7 @@ export function UploadForm() {
       return res.status;
     }, sleep);
 
-    if (gone()) return; // 화면을 떠났다. 서버에는 이미 요청했으니 화면만 건드리지 않는다
+    if (gone()) return; // 화면을 떠났다. complete 요청은 끝까지 보냈으니 화면만 건드리지 않는다
     if (outcome === "ok") {
       setPhase({ kind: "done" });
       router.push(`/videos/${session.id}`);

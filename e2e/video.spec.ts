@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
-// dev Supabase에 남겨 둔 ready 상태의 테스트 행 (지우거나 바꾸지 않는다)
-const ID = "a6b63599-bd2a-4a52-97aa-962e21fdbdc4";
+import { TEST_VIDEO_ID as ID } from "./test-video";
+
 const TITLE = "변환 테스트 영상";
 const BASE = "https://dev-image.aboutfishing.kr/uploads/direct/2026/12/21";
 const PLAYLIST = `${BASE}/${ID}_hls/master.m3u8`;

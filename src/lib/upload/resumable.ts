@@ -38,7 +38,8 @@ export async function runResumableUpload(
 ): Promise<UploadOutcome> {
   const { signal } = options;
   const aborted = (): UploadOutcome => ({ ok: false, aborted: true });
-  let retries = 0; // 연속 실패 중 쓴 상태 확인 횟수. 조각이 성공하면 0으로
+  // 연속 실패 중 쓴 상태 확인 횟수. 조각이 성공하거나 상태 확인으로 위치가 앞으로 가면 0으로
+  let retries = 0;
   let stalls = 0; // 308인데 위치가 앞으로 가지 못한 횟수
   let offset = 0;
 
@@ -65,6 +66,9 @@ export async function runResumableUpload(
         retries += 1;
         step = classifyResponse(await deps.queryStatus());
         if (signal?.aborted) return aborted();
+        // 조각 응답만 잃었고 실제로는 저장돼 위치가 앞으로 갔다면 업로드는 진행 중이다.
+        // 위치가 그대로이거나 줄면 계속 센다 (PUT은 실패하고 상태 확인만 되는 경우의 무한 반복 방지)
+        if (step.kind === "resume" && step.offset > offset) retries = 0;
         if (step.kind !== "retry") break;
       }
     }

@@ -4,6 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // 서버가 이미 떠 있으면 그대로 쓰고, 없으면 `pnpm dev`를 띄운다.
 export default defineConfig({
   testDir: "e2e",
+  globalSetup: "./e2e/global-setup.ts",
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,

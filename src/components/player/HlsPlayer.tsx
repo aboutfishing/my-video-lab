@@ -43,6 +43,8 @@ export function HlsPlayer({
       });
       hls.loadSource(playlistUrl);
       hls.attachMedia(video);
+    }).catch(() => {
+      if (!cancelled) setError("재생 중 오류가 발생했습니다");
     });
     return () => {
       cancelled = true;

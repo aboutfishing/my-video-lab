@@ -289,6 +289,31 @@ describe("조각 업로드 루프", () => {
     expect(t.sleeps).toEqual([1000]);
   });
 
+  it("조각 PUT 응답이 계속 유실돼도 상태 확인으로 위치가 앞으로 가면 끝까지 성공한다", async () => {
+    const t = makeDeps(
+      [NET, NET, NET, NET, NET, res(200)],
+      [
+        res(308, "bytes=0-0"),
+        res(308, "bytes=0-1"),
+        res(308, "bytes=0-2"),
+        res(308, "bytes=0-3"),
+        res(308, "bytes=0-4"),
+      ],
+    );
+    expect(await runResumableUpload(10, t.deps)).toEqual({ ok: true });
+    expect(t.sent.map(([start]) => start)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it("조각 PUT이 계속 실패하고 상태 확인이 같은 위치만 주면 결국 실패한다", async () => {
+    const puts = Array.from({ length: 10 }, () => NET);
+    const queries = Array.from({ length: 10 }, () => res(308, "bytes=0-99"));
+    const t = makeDeps(puts, queries);
+    const out = await runResumableUpload(10_000, t.deps);
+    expect(out).toMatchObject({ ok: false, resumable: true });
+    // 첫 PUT 뒤 100 바이트로 한 번 앞으로 간 다음부터는 횟수가 쌓여 3번에 멈춘다
+    expect(t.sent.length).toBeLessThan(10);
+  });
+
   it("조각 PUT이 4xx면 실패", async () => {
     const t = makeDeps([res(400)], []);
     expect(await runResumableUpload(10, t.deps)).toMatchObject({
