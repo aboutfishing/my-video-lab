@@ -46,7 +46,10 @@
 
 - 요청: `{ id }`
 - 동작: 행의 `original_path`를 본문 `{ "objectPath": original_path }`로 dev-api `POST /upload-direct-complete`에 보낸다. 헤더는 세션 요청과 같다 (`Origin` 제외).
-  - 200: UPDATE 한 번으로 처리한다. `uploaded_at = coalesce(uploaded_at, now())`로 처음 성공한 시각을 유지하고 (다시 불러도 시간 초과 기준이 밀리지 않는다), `status`는 지금이 `uploading`일 때만 `processing`으로 바꾼다 (`status = case when status = 'uploading' then 'processing' else status end`, 조건은 `where id = :id`만). callback이 먼저 와서 이미 `ready`/`failed`이어도 `uploaded_at`은 기록되고 상태는 그대로다.
+  - 200: 조건부 UPDATE 두 번으로 처리한다. supabase-js로는 `coalesce`/`case`를 한 문장에 쓸 수 없어서다.
+    1. `uploaded_at = now() where id = :id and uploaded_at is null`. 처음 성공한 시각을 유지한다 (다시 불러도 시간 초과 기준이 밀리지 않는다).
+    2. `status = 'processing' where id = :id and status = 'uploading'`. 0건이면 (callback이 먼저 와서 이미 `ready`/`failed`) 현재 상태를 다시 읽어 응답한다.
+    - 두 UPDATE는 서로 다른 컬럼을 조건부로 바꾸므로 한 문장으로 처리한 것과 결과가 같다. 2번이 실패하면 500을 돌려주고, 브라우저가 "완료 확인 다시 시도"로 다시 부르면 복구된다.
   - 400: 최종 실패로 처리한다. 지금 상태와 관계없이 `status = 'failed'`, `error_message = "upload rejected"`, `playlist_url`·`thumbnail_url`·`preview_url`을 null로 바꾼다 (dev-api가 형식·크기 위반으로 원본을 지웠다). 이후 오는 callback은 무시한다 (overview.md 5장). 400으로 돌려준다
   - 그 밖의 오류: 상태를 바꾸지 않고 502로 돌려준다
   - 404: 업로드가 덜 끝남. 상태를 바꾸지 않고 409로 돌려준다
@@ -68,6 +71,7 @@
 | 네트워크 오류, 5xx | 다음 간격으로 다시 확인한다. 3번 모두 실패하면 업로드 실패로 안내한다 |
 | 그 밖의 4xx | 세션이 만료되는 등 이어 올릴 수 없다. 업로드 실패로 안내한다 |
 
+- 상태 확인으로 받은 위치가 앞으로 가면(응답만 잃고 조각은 저장된 경우) 업로드가 진행 중이므로 확인 횟수를 다시 센다. 위치가 그대로이거나 줄면 계속 센다.
 - 마지막 조각이 끝나면 `/api/uploads/complete`를 부른다.
 
 ## 5. 완료 조건
