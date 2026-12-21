@@ -11,15 +11,17 @@
 
 ## 2. 화면 (`/upload`)
 
-- 파일 선택: `accept="video/mp4,video/quicktime"`. 변환 잡이 mp4, mov(H.264, H.265)만 받기 때문이다.
+- 파일 선택: `accept="video/mp4,video/quicktime"`. 변환 잡이 mp4, mov(H.264, H.265)만 받기 때문이다. `accept`는 파일 선택기의 힌트일 뿐이므로 아래에서 확장자를 다시 검사한다.
 - 선택 즉시 브라우저에서 검사하고, 걸리면 올리지 않고 안내한다.
-  - 크기: 1 GB 초과
+  - 확장자: 파일명의 마지막 `.` 뒤가 대소문자 구분 없이 `mp4`, `mov`가 아님. 변환 트리거(`handler-trigger-transcode-video`)가 이 두 확장자만 처리하고, dev-api는 원본 확장자를 그대로 객체 이름에 쓰기 때문이다 (예: `.m4v`는 올라가지만 변환되지 않는다).
+  - 크기: 0바이트이거나 1,000,000,000바이트 초과. 변환 잡의 상한(`MAX_SOURCE_BYTES = 1_000_000_000`)이다. dev-api 상한(1,073,741,824바이트)보다 작으므로 이 값을 쓴다.
   - 길이: 181초 초과 (변환 잡과 같은 기준. 3분에 컨테이너 오차 1초를 더한 값). 파일을 object URL로 `<video preload="metadata">`에 넣어 `loadedmetadata`의 `duration`을 읽는다.
   - 길이를 읽는 동안에는 파일 정보 자리에 "영상 확인 중"을 보여주고 업로드 버튼을 누를 수 없게 한다.
   - 길이를 읽지 못하면 (브라우저가 코덱을 모르는 경우 등, 5초 안에 `loadedmetadata`가 오지 않거나 `error`) 막지 않고 올린다. 변환 잡이 다시 검사하고 실패 callback을 보낸다.
   - 길이는 `duration` 값을 그대로 쓴다 (반올림하지 않는다). 서버에도 같은 값을 보내므로 브라우저와 서버의 판단이 같다.
+  - `duration`이 유한한 양수가 아니면 (`NaN`, `Infinity`, 0 이하) 길이를 읽지 못한 것으로 보고 막지 않으며, 서버에 `durationSec`를 보내지 않는다 (`duration_sec`는 null).
 - 해상도는 브라우저에서 검사하지 않는다 (변환 잡이 검사한다).
-- 제목 입력 (선택, 최대 100자).
+- 제목 입력 (선택, 최대 100자). 비우면 파일명이 제목이 된다 (3장).
 - 진행률: 올린 바이트 / 전체 바이트 (%) 와 남은 용량.
 - 완료되면 `/videos/{id}`로 이동한다.
 - `/api/uploads/complete`가 400이면 이동하지 않고 "올린 파일이 형식이나 크기 검사를 통과하지 못했습니다"를 보여준 뒤 다른 파일을 고르게 한다. 409(업로드 미완료)면 2초 뒤 한 번 더 complete를 부르고, 그래도 409면 같은 방식으로 오류를 보여준다. 502면 "잠시 후 다시 시도해 주세요"를 보여준다.
@@ -29,9 +31,11 @@
 ### `POST /api/uploads/session`
 
 - 요청: `{ fileName, contentType, fileSize, durationSec?, title? }`
-- `durationSec`가 181을 넘으면 400. 브라우저 검사를 건너뛴 요청을 막는 정도의 확인이다.
-- `title`: 앞뒤 공백을 지운다. 비면 `fileName`을 쓴다. 100자를 넘으면 400.
-- `fileSize`(1 GB 이하)는 따로 검사하지 않는다. dev-api가 같은 기준으로 검사해 400을 돌려주고, 그 400을 그대로 전달한다.
+- 아래 검사에 걸리면 400. 브라우저 검사를 건너뛴 요청을 막는 정도의 확인이다.
+  - `fileName`의 확장자가 대소문자 구분 없이 `mp4`, `mov`가 아님
+  - `fileSize`가 1 이상 1,000,000,000 이하의 정수가 아님 (변환 잡 상한, 2장)
+  - `durationSec`가 있는데 유한한 숫자가 아니거나, 0 이하이거나, 181을 넘음. 없으면 null로 저장한다
+- `title`: 앞뒤 공백을 지운다. 사용자가 넣은 제목이 100자를 넘으면 400. 비면 `fileName`을 쓰고, 100자를 넘으면 앞 100자로 자른다 (`original_file_name`에는 전체 파일명을 저장한다). 글자 수는 문자 단위(`Array.from(s).length`)로 센다.
 - 동작:
   1. dev-api `POST /upload-direct-session`에 `{ fileName, contentType, fileSize }`를 보낸다. 헤더: `X-AF-API-KEY`, `Content-Type: application/json`, `Origin: {브라우저 요청의 Origin}`.
   2. 응답의 `objectPath`에서 UUID를 꺼내 `videos` 행을 `uploading`으로 만든다. `objectPath`는 `original_path`에, `url`(원본 https 전체 주소)은 `original_url`에 그대로 저장한다.
@@ -42,8 +46,8 @@
 
 - 요청: `{ id }`
 - 동작: 행의 `original_path`를 본문 `{ "objectPath": original_path }`로 dev-api `POST /upload-direct-complete`에 보낸다. 헤더는 세션 요청과 같다 (`Origin` 제외).
-  - 200: `uploaded_at`을 기록한다. 상태는 지금이 `uploading`일 때만 `processing`으로 바꾼다 (`... where id = :id and status = 'uploading'`). callback이 먼저 와서 이미 `ready`/`failed`이면 상태를 덮어쓰지 않는다.
-  - 400: `failed`, `error_message = "upload rejected"` (dev-api가 형식·크기 위반으로 파일을 지웠다). 400으로 돌려준다
+  - 200: UPDATE 한 번으로 처리한다. `uploaded_at = coalesce(uploaded_at, now())`로 처음 성공한 시각을 유지하고 (다시 불러도 시간 초과 기준이 밀리지 않는다), `status`는 지금이 `uploading`일 때만 `processing`으로 바꾼다 (`status = case when status = 'uploading' then 'processing' else status end`, 조건은 `where id = :id`만). callback이 먼저 와서 이미 `ready`/`failed`이어도 `uploaded_at`은 기록되고 상태는 그대로다.
+  - 400: 최종 실패로 처리한다. 지금 상태와 관계없이 `status = 'failed'`, `error_message = "upload rejected"`, `playlist_url`·`thumbnail_url`·`preview_url`을 null로 바꾼다 (dev-api가 형식·크기 위반으로 원본을 지웠다). 이후 오는 callback은 무시한다 (overview.md 5장). 400으로 돌려준다
   - 그 밖의 오류: 상태를 바꾸지 않고 502로 돌려준다
   - 404: 업로드가 덜 끝남. 상태를 바꾸지 않고 409로 돌려준다
 - 응답: `{ id, status }`
@@ -54,13 +58,23 @@
 - `XMLHttpRequest`로 보낸다. 조각 안의 진행률(`upload.onprogress`)을 받을 수 있고, 기존 `aboutfishing-api/test-upload-server/index.html`이 같은 방식으로 동작한다.
 - 중간 조각 응답은 308, 마지막은 200 또는 201.
 - 308 응답의 `Range: bytes=0-{n}` 헤더로 다음 시작 위치(`n + 1`)를 정한다. `Range` 헤더가 없으면 GCS가 아무것도 받지 않은 것이므로 0부터 다시 올린다.
-- 네트워크 오류나 5xx면 `Content-Range: bytes */{total}`로 빈 `PUT`을 보내 받은 범위(`Range` 헤더)를 확인하고 그다음부터 이어 올린다. 1초, 2초, 4초 간격으로 최대 3번.
+- 네트워크 오류나 5xx면 `Content-Range: bytes */{total}`로 빈 `PUT`을 보내 받은 범위를 확인한다. 1초, 2초, 4초 간격으로 최대 3번. 빈 `PUT`의 응답별 처리:
+
+| 응답 | 처리 |
+| --- | --- |
+| 200, 201 | 이미 다 올라갔다 (마지막 조각의 응답만 잃은 경우). complete를 부른다 |
+| 308, `Range` 있음 | `n + 1`부터 이어 올린다 |
+| 308, `Range` 없음 | 0부터 다시 올린다 |
+| 네트워크 오류, 5xx | 다음 간격으로 다시 확인한다. 3번 모두 실패하면 업로드 실패로 안내한다 |
+| 그 밖의 4xx | 세션이 만료되는 등 이어 올릴 수 없다. 업로드 실패로 안내한다 |
+
 - 마지막 조각이 끝나면 `/api/uploads/complete`를 부른다.
 
 ## 5. 완료 조건
 
-- [ ] 3분 넘는 영상을 고르면 업로드가 시작되지 않고 안내가 나온다.
-- [ ] 1 GB 이하 mp4, mov를 올리면 `videos`에 행이 생기고 `processing`이 된다.
+- [ ] 브라우저가 길이를 읽을 수 있는 영상이 181초를 넘으면 업로드가 시작되지 않고 안내가 나온다.
+- [ ] 확장자가 mp4, mov가 아니거나 1,000,000,000바이트를 넘는 파일을 고르면 업로드가 시작되지 않고 안내가 나온다.
+- [ ] 1,000,000,000바이트 이하 mp4, mov를 올리면 `videos`에 행이 생기고 `processing`이 된다.
 - [ ] 업로드 중 네트워크를 끊었다 다시 연결하면 처음부터가 아니라 이어서 올라간다.
 - [ ] `X-AF-API-KEY`가 브라우저 번들과 네트워크 요청에 나오지 않는다.
 - [ ] Vercel 배포 주소에서 실제로 업로드된다.

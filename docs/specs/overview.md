@@ -74,11 +74,12 @@
 | `uploading`  | 세션 발급 직후 행 생성                                                                                                               |
 | `processing` | `/upload-direct-complete` 성공. 지금이 `uploading`일 때만 바꾼다                                                                     |
 | `ready`      | 성공 callback 수신                                                                                                                   |
-| `failed`     | 실패 callback 수신, complete가 400으로 실패(형식·크기 위반으로 파일 삭제됨), 또는 `processing`이 된 지 40분이 지나도 callback이 없음 |
+| `failed`     | 실패 callback 수신, complete가 400으로 실패(형식·크기 위반으로 파일 삭제됨), 또는 `processing`이 된 지 70분이 지나도 callback이 없음 |
 
-- 40분 기준은 잡이 메모리 부족이나 타임아웃(시도당 30분)으로 종료되거나 callback 전송에 실패한 경우를 위한 것이다. 상태 조회 API가 조회할 때 판단한다.
+- 70분 기준은 잡이 메모리 부족이나 타임아웃으로 종료되거나 callback 전송에 실패한 경우를 위한 것이다. 잡은 시도당 30분, 재시도 1번(`--task-timeout=30m`, `--max-retries=1`)이라 정상 성공 callback도 60분 가까이 걸릴 수 있어, 실행 대기 시간을 더해 70분으로 둔다. 상태 조회 API가 조회할 때 판단한다.
 - callback이 complete보다 먼저 오면 (`uploading` 상태) 그대로 `ready`/`failed`로 바꾼다. 변환에 수 분이 걸려 거의 없겠지만 순서를 강제하지 않는다. 뒤늦은 complete는 상태를 되돌리지 않는다 (`processing`으로는 `uploading`에서만 바뀐다).
-- 40분 시간 초과로 `failed`가 된 뒤 callback이 오면 callback 값으로 바꾼다 (잡이 늦게 끝난 경우).
+- 70분 시간 초과로 `failed`가 된 뒤 callback이 오면 callback 값으로 바꾼다 (잡이 늦게 끝난 경우).
+- complete 400으로 `failed`(`error_message = "upload rejected"`)가 되면 최종 실패다. 원본이 지워졌으므로 이후 callback은 무시하고 상태를 바꾸지 않는다. 이미 `ready`였어도 `failed`로 바꾸고 결과 주소를 비운다 (upload.md 3장).
 - `uploading`에서 멈춘 행(브라우저를 닫음 등)은 정리하지 않는다.
 
 ## 5. 변환 결과 callback
@@ -120,9 +121,12 @@
 1. 여섯 필드를 모두 확인한다. `source`는 문자열이어야 한다. `status`가 `success`이면 세 결과 주소는 문자열이고 `error`는 null이어야 한다. `failed`이면 일부 파일이 이미 올라갔어도 세 주소는 모두 null이고 `error`는 실패 사유 문자열이어야 한다. 그 외에는 400을 반환한다.
 2. `source`와 같은 `videos.original_url`을 찾는다 (문자열 그대로 비교). 행이 없으면 200 `{ "ok": true, "ignored": true }`를 반환한다. 이 앱 밖에서 올린 영상, 운영 CDN(`image.aboutfishing.kr`)이나 다른 버킷(`storage.googleapis.com/...`)의 주소, 원본 주소를 만들지 못해 실패 요청에 온 `SOURCE_PATH` 원문이나 빈 문자열이 모두 여기서 무시된다.
 3. 성공이면 `playback`, `thumbnail`, `preview`가 모두 원본 디렉토리 주소(`source`에서 마지막 `/`까지, 예: `https://dev-image.aboutfishing.kr/uploads/direct/2026/12/16/`)로 시작하는지 검사한다. `{uuid}_hls/master.m3u8`처럼 그 아래 하위 폴더에 있어도 된다. 하나라도 맞지 않으면 400을 반환한다.
-4. 성공이면 상태를 `ready`로 바꾸고 세 주소를 그대로 각각 `playlist_url`, `thumbnail_url`, `preview_url`에 저장한다. 실패이면 상태를 `failed`로 바꾸고 세 주소를 null로 비운다. 두 경우 모두 `error_message`에 `error`를, `finished_at`에 수신 시각을 기록하고 200 `{ "ok": true }`를 반환한다.
+4. 행이 `failed`이고 `error_message`가 `"upload rejected"`이면 바꾸지 않고 200 `{ "ok": true, "ignored": true }`를 반환한다 (4장, 최종 실패).
+5. 성공이면 상태를 `ready`로 바꾸고 세 주소를 그대로 각각 `playlist_url`, `thumbnail_url`, `preview_url`에 저장한다. 실패이면 상태를 `failed`로 바꾸고 세 주소를 null로 비운다. 두 경우 모두 `error_message`에 `error`를, `finished_at`에 수신 시각을 기록하고 200 `{ "ok": true }`를 반환한다.
 
-같은 영상에 여러 번 요청이 오면 마지막으로 유효한 결과를 반영한다. 40분 시간 초과 후에 도착한 결과도 반영한다.
+같은 영상에 여러 번 요청이 오면 마지막으로 유효한 결과를 반영한다. 70분 시간 초과 후에 도착한 결과도 반영한다. 4번의 최종 실패만 예외다.
+
+- 4번과 5번은 UPDATE 한 번으로 처리한다 (`... where id = :id and error_message is distinct from 'upload rejected'`. `"upload rejected"`는 complete 400만 넣는 값이고, `error_message`가 null이어도 맞게 비교하도록 `is distinct from`을 쓴다). 0건이면 무시 응답을 반환한다.
 
 ### 잡의 전송 시점과 재시도
 

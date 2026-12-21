@@ -70,7 +70,8 @@
 ### `GET /api/videos/[id]/status`
 
 - Supabase에서 행을 읽어 돌려준다. 상태는 callback이 바꾸므로 이 API는 파일을 확인하지 않는다.
-- 예외: `processing`이고 `uploaded_at`부터 40분이 지났으면 `failed`, `error_message = "callback timeout"`으로 바꾼 뒤 돌려준다. 바꿀 때는 `... where id = :id and status = 'processing'` 조건을 건다. 그사이 callback이 와서 상태가 바뀌었으면 덮어쓰지 않고, 같은 요청이 동시에 와도 결과가 같다.
+- 예외: `processing`이고 `uploaded_at`부터 70분이 지났으면 `failed`, `error_message = "callback timeout"`으로 바꾼 뒤 돌려준다 (overview.md 4장). 바꿀 때는 `... where id = :id and status = 'processing' returning ...` 조건을 건다. 그사이 callback이 와서 상태가 바뀌었으면 덮어쓰지 않고, 같은 요청이 동시에 와도 결과가 같다.
+  - 돌려주는 값은 UPDATE 결과로 정한다. 1건이면 `returning`으로 받은 행을 돌려준다. 0건이면 (그사이 callback이 상태를 바꿈) 행을 다시 읽어 그 값을 돌려준다. 처음 읽은 `processing` 행을 바탕으로 `failed`를 지어내 돌려주지 않는다.
 - 응답:
 
 ```json
@@ -86,13 +87,13 @@
 
 - 주소 3개는 `playlist_url`, `thumbnail_url`, `preview_url` 값을 그대로 넣는다 (overview.md 3장). `ready`가 아니거나 값이 null이면 null이다. `original_path`, `original_url`은 넣지 않는다 (overview.md 2.1).
 - 캐시하지 않는다 (`Cache-Control: no-store`).
-- 목록 페이지도 서버에서 그릴 때 같은 40분 판단을 한다.
+- 목록 페이지도 서버에서 그릴 때 같은 70분 판단과 같은 반환 규칙을 따른다.
 
 ## 5. 완료 조건
 
 - [ ] 목록이 모바일 2열, PC 5열로 보이고, 가로 영상 썸네일도 잘리지 않는다.
 - [ ] 목록에서 변환 중인 카드가 새로고침 없이 썸네일로 바뀐다.
 - [ ] 업로드 후 재생 페이지에 머물면 callback이 온 뒤 10초 안에 새로고침 없이 재생된다.
-- [ ] 변환이 실패하면 재생 페이지와 목록에 실패와 사유가 보인다.
+- [ ] 변환이 실패하면 목록에 "실패"가, 재생 페이지에 실패와 사유가 보인다.
 - [ ] Chrome, Safari(macOS, iOS)에서 재생된다.
-- [ ] 화질이 네트워크 상황에 따라 바뀐다 (hls.js 자동 화질).
+- [ ] 화질이 두 개 이상 만들어진 영상(원본 짧은 변 360px 이상)에서 화질이 네트워크 상황에 따라 바뀐다 (hls.js 자동 화질). 짧은 변이 360px 미만이면 240p만 만들어지므로 바뀌지 않는 것이 정상이다.
