@@ -290,7 +290,7 @@ export function UploadForm() {
           accept="video/mp4,video/quicktime"
           disabled={busy && phase.kind !== "checking"}
           onChange={(e) => void onPick(e.target.files?.[0])}
-          className="block w-full text-sm"
+          className="block w-full text-sm text-gray-700 file:mr-3 file:cursor-pointer file:rounded file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-blue-700 disabled:file:cursor-not-allowed disabled:file:bg-gray-300"
         />
       </div>
 

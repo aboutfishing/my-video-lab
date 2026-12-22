@@ -42,14 +42,18 @@ export function VideoDetail({ initial }: { initial: PublicVideo }) {
   }, [pending, initial.id]);
 
   return (
-    <main className="flex h-dvh flex-col bg-black text-white">
-      <header className="flex h-12 shrink-0 items-center gap-3 px-4">
-        <Link href="/" className="text-sm text-gray-300 hover:text-white">
+    <main className="mx-auto w-full max-w-7xl p-4 sm:p-6">
+      <header className="mb-6 flex items-center gap-3">
+        <Link
+          href="/"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-4 text-base font-medium text-gray-900 hover:bg-gray-100 active:bg-gray-200"
+        >
           ← 목록
         </Link>
-        <h1 className="truncate text-sm font-medium">{video.title}</h1>
+        <h1 className="truncate text-xl font-bold">{video.title}</h1>
       </header>
-      <div className="min-h-0 flex-1">
+      {/* 9:16 상자. 폭은 최대 384px, 화면이 낮으면 머리글·여백(약 8rem)을 뺀 높이에 맞춰 줄인다 */}
+      <div className="mx-auto aspect-[9/16] w-[min(100%,24rem,calc((100dvh-8rem)*9/16))] overflow-hidden rounded-md bg-black text-white">
         <Body video={video} />
       </div>
     </main>
